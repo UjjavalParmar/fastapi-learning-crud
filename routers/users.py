@@ -184,7 +184,7 @@ async def reset_password(
             detail="Invalid or expired reset token",
         )
 
-    expires_at = reset_token.expires_at.replace(tzinfo=UTC)
+    expires_at = reset_token.expires_at
     if expires_at <= datetime.now(UTC):
         await db.delete(reset_token)
         await db.commit()
