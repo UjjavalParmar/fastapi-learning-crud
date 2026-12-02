@@ -14,6 +14,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from PIL import UnidentifiedImageError
 from sqlalchemy import delete as sql_delete
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
@@ -61,7 +62,7 @@ async def create_user(user: UserCreate, db: Annotated[AsyncSession, Depends(get_
     existing_user = result.scalars().first()
     if existing_user:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT,
             detail="Username already exists",
         )
 
@@ -71,7 +72,7 @@ async def create_user(user: UserCreate, db: Annotated[AsyncSession, Depends(get_
     existing_email = result.scalars().first()
     if existing_email:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT,
             detail="Email already registered",
         )
 
@@ -81,7 +82,15 @@ async def create_user(user: UserCreate, db: Annotated[AsyncSession, Depends(get_
         password_hash=hash_password(user.password),
     )
     db.add(new_user)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username or Email already exists",
+        ) from None
+
     await db.refresh(new_user)
     return new_user
 
@@ -318,7 +327,7 @@ async def update_user(
         existing_user = result.scalars().first()
         if existing_user:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=status.HTTP_409_CONFLICT,
                 detail="Username already exists",
             )
     if (
@@ -333,7 +342,7 @@ async def update_user(
         existing_email = result.scalars().first()
         if existing_email:
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=status.HTTP_409_CONFLICT,
                 detail="Email already registered",
             )
 
@@ -342,7 +351,15 @@ async def update_user(
     if user_update.email is not None:
         user.email = user_update.email.lower()
 
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username or Email already exists",
+        ) from None
+
     await db.refresh(user)
     return user
 
