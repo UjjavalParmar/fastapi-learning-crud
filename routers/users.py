@@ -389,7 +389,13 @@ async def upload_profile_picture(
             detail="Not authorized to update this user's picture",
         )
 
-    content = await file.read()
+    if file.size is not None and file.size > settings.max_upload_size_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"File too large. Maximum size is {settings.max_upload_size_bytes // (1024 * 1024)}MB",
+        )
+
+    content = await file.read(settings.max_upload_size_bytes + 1)
 
     if len(content) > settings.max_upload_size_bytes:
         raise HTTPException(
